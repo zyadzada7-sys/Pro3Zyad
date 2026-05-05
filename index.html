@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحدي الأذكياء - الإصدار الشامل</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #00f5ff;
+            --secondary: #ff00ff;
+            --bg: #020617;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --correct: #00ff88;
+            --wrong: #ff3366;
+        }
+
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+
+        body {
+            background: radial-gradient(circle at center, #1e1b4b 0%, #020617 100%);
+            color: white;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+        }
+
+        .game-container {
+            width: 95%;
+            max-width: 800px;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(15px);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 30px;
+            padding: 30px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+
+        .screen { display: none; flex-direction: column; align-items: center; }
+        .active { display: flex; }
+
+        h1 { font-size: 2.5rem; color: var(--primary); margin-bottom: 10px; }
+        
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 15px;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+
+        .timer { color: #ffd700; }
+        .lives { color: var(--wrong); }
+
+        .question-card {
+            width: 100%;
+            margin-bottom: 30px;
+            padding: 20px;
+        }
+
+        .question-text {
+            font-size: 1.8rem;
+            font-weight: 700;
+            line-height: 1.5;
+            margin-bottom: 25px;
+            min-height: 80px;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+        }
+
+        @media (max-width: 600px) {
+            .options-grid { grid-template-columns: 1fr; }
+        }
+
+        .btn {
+            background: var(--card-bg);
+            border: 2px solid rgba(255,255,255,0.1);
+            color: white;
+            padding: 20px;
+            font-size: 1.3rem;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .btn:hover:not(:disabled), .btn:focus {
+            background: var(--primary);
+            color: #000;
+            transform: translateY(-3px);
+            border-color: white;
+        }
+
+        .btn.correct { background: var(--correct) !important; color: #000; }
+        .btn.wrong { background: var(--wrong) !important; color: white; }
+
+        .start-btn {
+            background: linear-gradient(45deg, var(--primary), var(--secondary));
+            padding: 20px 50px;
+            font-size: 1.8rem;
+            font-weight: 900;
+            border-radius: 50px;
+            margin-top: 20px;
+        }
+
+        /* للمكفوفين: عنصر مخفي للنطق */
+        .sr-only {
+            position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0,0,0,0); border: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div id="announcer" class="sr-only" aria-live="assertive"></div>
+
+        <div id="start-screen" class="screen active">
+            <h1>تحدي الأذكياء 🧠</h1>
+            <p style="font-size: 1.3rem;">20 سؤال - 3 محاولات - 20 ثانية لكل سؤال</p>
+            <button class="btn start-btn" onclick="startGame()">إبدأ التحدي ⚡</button>
+        </div>
+
+        <div id="game-screen" class="screen">
+            <div class="status-bar">
+                <div id="timer-display" class="timer">الوقت: 20</div>
+                <div id="lives-display" class="lives">❤️❤️❤️</div>
+                <div id="score-display">النقاط: 0</div>
+            </div>
+
+            <div class="question-card">
+                <h2 id="q-text" class="question-text" aria-live="polite">جاري التحميل...</h2>
+                <div id="options-box" class="options-grid"></div>
+            </div>
+        </div>
+
+        <div id="result-screen" class="screen">
+            <h1 id="result-title">انتهى التحدي!</h1>
+            <div style="font-size: 3rem; color: #ffd700; margin: 20px 0;" id="final-score">0</div>
+            <p id="rank-text" style="font-size: 1.5rem;"></p>
+            <button class="btn start-btn" onclick="location.reload()">إعادة المحاولة 🔄</button>
+        </div>
+    </div>
+
+    <script>
+        const allQuestions = [
+            { q: "ما هو أطول نهر في العالم؟", o: ["النيل", "الأمازون", "الميسيسيبي", "الكونغو"], a: 0 },
+            { q: "كم عدد كواكب المجموعة الشمسية؟", o: ["7 كواكب", "8 كواكب", "9 كواكب", "10 كواكب"], a: 1 },
+            { q: "ما هو الكوكب الملقب بالكوكب الأحمر؟", o: ["الزهرة", "المريخ", "المشتري", "زحل"], a: 1 },
+            { q: "ما هو الحيوان الذي يلقب بسفينة الصحراء؟", o: ["الحصان", "الجمل", "الفيل", "الزرافة"], a: 1 },
+            { q: "ما هي عاصمة جمهورية مصر العربية؟", o: ["الإسكندرية", "القاهرة", "الجيزة", "الأقصر"], a: 1 },
+            { q: "من هو مخترع المصباح الكهربائي؟", o: ["نيوتن", "أديسون", "أينشتاين", "دالتون"], a: 1 },
+            { q: "ما هي أكبر قارة في العالم مساحة؟", o: ["أفريقيا", "آسيا", "أوروبا", "أمريكا الشمالية"], a: 1 },
+            { q: "ما هو الغاز الذي نتنفسه لكي نعيش؟", o: ["النيتروجين", "الأكسجين", "الهيدروجين", "ثاني أكسيد الكربون"], a: 1 },
+            { q: "كم عدد ألوان قوس قزح؟", o: ["5 ألوان", "6 ألوان", "7 ألوان", "8 ألوان"], a: 2 },
+            { q: "ما هو المعدن السائل في درجة الحرارة العادية؟", o: ["الحديد", "الزئبق", "النحاس", "الألمنيوم"], a: 1 },
+            { q: "ما هو أصغر رقم أولي؟", o: ["1", "2", "3", "0"], a: 1 },
+            { q: "أين تقع الأهرامات الثلاثة؟", o: ["أسوان", "الأقصر", "الجيزة", "القاهرة"], a: 2 },
+            { q: "ما هو العضو المسؤول عن ضخ الدم؟", o: ["المخ", "الرئة", "القلب", "المعدة"], a: 2 },
+            { q: "كم عدد لاعبي فريق كرة القدم في الملعب؟", o: ["9 لاعبين", "10 لاعبين", "11 لاعباً", "12 لاعباً"], a: 2 },
+            { q: "ما هو أكبر المحيطات مساحة في العالم؟", o: ["المحيط الأطلسي", "المحيط الهندي", "المحيط الهادئ", "المحيط المتجمد"], a: 2 },
+            { q: "كم شهراً يوجد في السنة الميلادية؟", o: ["10 شهور", "11 شهراً", "12 شهراً", "13 شهراً"], a: 2 },
+            { q: "ما هي لغة البرازيل الرسمية؟", o: ["الإسبانية", "البرتغالية", "الإنجليزية", "الفرنسية"], a: 1 },
+            { q: "ما هو أسرع حيوان بري في العالم؟", o: ["الأسد", "الفهد", "النمر", "الذئب"], a: 1 },
+            { q: "ما هو الغاز الذي يستخدم في إطفاء الحرائق؟", o: ["الأكسجين", "الهيدروجين", "ثاني أكسيد الكربون", "الهيليوم"], a: 2 },
+            { q: "ما هي عاصمة المملكة العربية السعودية؟", o: ["مكة", "الرياض", "جدة", "المدينة"], a: 1 }
+        ];
+
+        let currentIdx = 0;
+        let score = 0;
+        let lives = 3;
+        let timer;
+        let timeLeft = 20;
+        let canAnswer = true;
+
+        function announce(text) {
+            document.getElementById('announcer').innerText = text;
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.remove('active');
+            document.getElementById('game-screen').classList.add('active');
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (currentIdx >= allQuestions.length || lives <= 0) {
+                endGame();
+                return;
+            }
+
+            canAnswer = true;
+            const qData = allQuestions[currentIdx];
+            document.getElementById('q-text').innerText = qData.q;
+            
+            // تنبيه للنواطق بالسؤال
+            announce("السؤال رقم " + (currentIdx + 1) + ": " + qData.q);
+
+            const optionsBox = document.getElementById('options-box');
+            optionsBox.innerHTML = '';
+
+            qData.o.forEach((opt, i) => {
+                const b = document.createElement('button');
+                b.className = 'btn';
+                b.innerText = opt;
+                b.setAttribute('aria-label', "الخيار " + (i + 1) + ": " + opt);
+                b.onclick = () => checkAnswer(i, b);
+                optionsBox.appendChild(b);
+            });
+
+            startTimer();
+        }
+
+        function startTimer() {
+            timeLeft = 20;
+            document.getElementById('timer-display').innerText = "الوقت: " + timeLeft;
+            clearInterval(timer);
+            timer = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timer-display').innerText = "الوقت: " + timeLeft;
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    announce("انتهى الوقت!");
+                    handleWrong();
+                }
+            }, 1000);
+        }
+
+        function checkAnswer(idx, btn) {
+            if (!canAnswer) return;
+            canAnswer = false;
+            clearInterval(timer);
+
+            const correct = allQuestions[currentIdx].a;
+            if (idx === correct) {
+                btn.classList.add('correct');
+                score += 10;
+                document.getElementById('score-display').innerText = "النقاط: " + score;
+                announce("إجابة صحيحة");
+                setTimeout(nextQuestion, 1000);
+            } else {
+                btn.classList.add('wrong');
+                document.getElementById('options-box').children[correct].classList.add('correct');
+                announce("إجابة خاطئة. الإجابة الصحيحة هي " + allQuestions[currentIdx].o[correct]);
+                setTimeout(handleWrong, 1500);
+            }
+        }
+
+        function handleWrong() {
+            lives--;
+            document.getElementById('lives-display').innerText = "❤️".repeat(lives) || "💔";
+            if (lives <= 0) {
+                endGame();
+            } else {
+                nextQuestion();
+            }
+        }
+
+        function nextQuestion() {
+            currentIdx++;
+            loadQuestion();
+        }
+
+        function endGame() {
+            document.getElementById('game-screen').classList.remove('active');
+            document.getElementById('result-screen').classList.add('active');
+            document.getElementById('final-score').innerText = score;
+            
+            let rank = "";
+            if (score >= 150) rank = "لقبك: خبير أسطوري 🏆";
+            else if (score >= 100) rank = "لقبك: محترف ذكي 🏅";
+            else rank = "لقبك: مستخدم طموح ⚓";
+            
+            document.getElementById('rank-text').innerText = rank;
+            announce("انتهت اللعبة. مجموع نقاطك هو " + score + ". " + rank);
+        }
+    </script>
+</body>
+</html>
